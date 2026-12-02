@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Senja GP — Pelabuhan Senja Grand Prix</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e1a; color: #eef1f5; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  /* Top HUD: speed, lap, position, time, points, lap times. Off the road. */
+  #hud { display: flex; align-items: stretch; gap: 0; height: 64px; background: #12162a; border-bottom: 2px solid #2c3350; flex: none; }
+  #hud .brand { display: flex; flex-direction: column; justify-content: center; padding: 0 18px; background: #1a1f38; border-right: 2px solid #2c3350; }
+  #hud .brand b { font-size: 20px; letter-spacing: 2px; color: #ffb03a; }
+  #hud .brand span { font-size: 11px; color: #9aa3b8; letter-spacing: 1px; }
+  .hud-cell { display: flex; flex-direction: column; justify-content: center; padding: 0 20px; border-right: 1px solid #232842; min-width: 110px; }
+  .hud-cell .label { font-size: 10px; letter-spacing: 2px; color: #9aa3b8; }
+  .hud-cell .value { font-size: 26px; font-weight: 800; line-height: 1.05; }
+  .hud-cell .value small { font-size: 13px; font-weight: 600; color: #9aa3b8; }
+  #hud-speed { color: #37e0c8; }
+  #hud-pos { color: #ffd23f; }
+  #hud-pos.pos-top3 { color: #7ee081; }
+  #hud .spacer { flex: 1; }
+  #hud .laps { min-width: 200px; }
+  #hud .laps .value { font-size: 16px; }
+  /* Main row: the circuit on the left, the live panel on the right. */
+  #main { display: flex; flex: 1; min-height: 0; }
+  #stage { position: relative; flex: 1; min-width: 0; background: #0b0e1a; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Side panel: standings, legend, controls. */
+  #side { width: 284px; flex: none; background: #171b2b; border-left: 2px solid #2c3350; padding: 14px 14px 10px; overflow-y: auto; }
+  #side h2 { margin: 0; font-size: 19px; color: #ffb03a; letter-spacing: 1px; }
+  #side-place { margin: 2px 0 12px; font-size: 12px; color: #9aa3b8; }
+  #side h3 { margin: 14px 0 6px; font-size: 11px; letter-spacing: 2px; color: #9aa3b8; text-transform: uppercase; }
+  .standing, .result-row { display: grid; grid-template-columns: 30px 12px 1fr 62px; gap: 4px 6px; align-items: center; padding: 6px 6px; border-radius: 6px; font-size: 13px; }
+  .standing-you, .result-you { background: #232842; outline: 1px solid #ffd23f; }
+  .standing-done { opacity: 0.75; }
+  .st-pos { font-weight: 800; color: #ffd23f; }
+  .st-chip { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .st-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-car { font-size: 11px; color: #9aa3b8; text-align: right; }
+  .st-gap { font-size: 12px; color: #37e0c8; text-align: right; grid-column: 3; }
+  .st-status { font-size: 10px; letter-spacing: 1px; color: #9aa3b8; text-align: right; grid-column: 4; grid-row: 1; }
+  #side-message { margin-top: 12px; padding: 8px 10px; background: #12162a; border: 1px solid #2c3350; border-radius: 6px; font-size: 13px; color: #ffd23f; min-height: 36px; }
+  .legend { font-size: 12px; color: #c6cede; line-height: 1.7; }
+  .legend b { color: #eef1f5; }
+  .legend .boost-dot { color: #37e0c8; font-weight: 800; }
+  .controls { font-size: 12px; color: #c6cede; line-height: 1.7; }
+  .controls kbd { background: #232842; border: 1px solid #3a4166; border-radius: 4px; padding: 1px 6px; font-family: inherit; font-size: 11px; }
+  #resume-race { width: 100%; margin-top: 12px; padding: 9px; background: #232842; color: #eef1f5; border: 1px solid #3a4166; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer; }
+  #resume-race:hover { background: #2c3350; }
+  /* Overlays: menu and results, over the circuit. */
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(11, 14, 26, 0.72); z-index: 5; }
+  .overlay.hidden { display: none; }
+  .panel { width: 660px; max-width: 94%; max-height: 94%; overflow-y: auto; background: #171b2b; border: 2px solid #2c3350; border-radius: 12px; padding: 22px 26px; }
+  .panel h1 { margin: 0; font-size: 34px; letter-spacing: 2px; color: #ffb03a; }
+  .panel .tagline { margin: 4px 0 14px; color: #9aa3b8; font-size: 14px; }
+  .panel h2 { margin: 16px 0 8px; font-size: 12px; letter-spacing: 2px; color: #9aa3b8; text-transform: uppercase; }
+  .pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pick-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; background: #12162a; color: #eef1f5; border: 2px solid #2c3350; border-radius: 8px; font: inherit; cursor: pointer; }
+  .pick-card:hover { border-color: #ffb03a; }
+  .pick-card.picked { border-color: #ffd23f; background: #232842; }
+  .pick-swatch { width: 22px; height: 12px; border-radius: 3px; }
+  .pick-name { font-weight: 800; font-size: 14px; }
+  .pick-blurb { font-size: 12px; color: #c6cede; line-height: 1.4; }
+  .pick-stats { font-size: 11px; color: #9aa3b8; }
+  .big-button { display: block; width: 100%; margin-top: 18px; padding: 13px; background: #ffb03a; color: #171207; border: none; border-radius: 8px; font: inherit; font-size: 17px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+  .big-button:hover { background: #ffd23f; }
+  .ghost-button { display: block; width: 100%; margin-top: 10px; padding: 10px; background: transparent; color: #eef1f5; border: 1px solid #3a4166; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
+  .ghost-button:hover { background: #232842; }
+  #best-line { margin-top: 12px; font-size: 12px; color: #9aa3b8; text-align: center; }
+  #results-sub { color: #9aa3b8; font-size: 13px; margin: 4px 0 12px; }
+  #results-body .result-row { grid-template-columns: 30px 12px 1fr 90px; background: #12162a; margin-bottom: 4px; }
+  #results-body .st-gap { grid-column: 4; grid-row: 1; }
+  #results-body .st-status { grid-column: 4; grid-row: 2; }
+</style>
+</head>
+<body>
+<header id="hud">
+  <div class="brand"><b>SENJA GP</b><span>PELABUHAN SENJA</span></div>
+  <div class="hud-cell"><span class="label">SPEED</span><span class="value"><span id="hud-speed">0</span> <small id="hud-speed-unit">km/h</small></span></div>
+  <div class="hud-cell"><span class="label">LAP</span><span class="value" id="hud-lap">LAP 1/3</span></div>
+  <div class="hud-cell"><span class="label">POSITION</span><span class="value" id="hud-pos">P6/6</span></div>
+  <div class="hud-cell"><span class="label">RACE TIME</span><span class="value" id="hud-time">--:--.---</span></div>
+  <div class="hud-cell"><span class="label">POINTS</span><span class="value" id="hud-points">0 PTS</span></div>
+  <div class="hud-cell laps"><span class="label">LAST LAP</span><span class="value" id="hud-last-lap">Last --:--.---</span></div>
+  <div class="hud-cell laps"><span class="label">BEST LAP</span><span class="value" id="hud-best-lap">Best --:--.---</span></div>
+  <div class="spacer"></div>
+</header>
+<div id="main">
+  <section id="stage">
+    <canvas id="game" aria-label="Senja GP: a night street-circuit race around Pelabuhan Senja harbour"></canvas>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="overlay" id="menu">
+      <div class="panel">
+        <h1>SENJA GP</h1>
+        <p class="tagline">Night Grand Prix around Pelabuhan Senja harbour. Six cars, three laps, one crown. Brake early, drift the hairpins, mind the wall.</p>
+        <h2>1 · Pick your car</h2>
+        <div class="pick-grid" id="car-cards"></div>
+        <h2>2 · Pick your circuit</h2>
+        <div class="pick-grid" id="track-cards"></div>
+        <button class="big-button" id="start-race">START RACE</button>
+        <p id="best-line">No race yet. Your best finish will live here.</p>
+        <p class="controls" style="text-align:center"><kbd>W</kbd>/<kbd>↑</kbd> accelerate · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake drift · <kbd>P</kbd> pause · mouse picks and starts</p>
+      </div>
+    </div>
+    <div class="overlay hidden" id="results">
+      <div class="panel">
+        <h1 id="results-title">Race finished</h1>
+        <p id="results-sub"></p>
+        <div id="results-body"></div>
+        <button class="big-button" id="race-again">RACE AGAIN</button>
+        <button class="ghost-button" id="change-car">CHANGE CAR / CIRCUIT</button>
+      </div>
+    </div>
+  </section>
+  <aside id="side">
+    <h2 id="side-track">Pelabuhan Loop</h2>
+    <p id="side-place">Harbour ring road, Pelabuhan Senja</p>
+    <h3>Standings · live</h3>
+    <div id="standings"></div>
+    <h3>Race notes</h3>
+    <p class="legend"><b>Boost pads</b> <span class="boost-dot">»»</span> shove you forward. <b>Grass</b> slows you down. <b>Handbrake</b> throws the tail out for the hairpins. A <b>clean lap</b> (no wall scrape) pays +3 points, an <b>overtake</b> +2, the <b>fastest lap</b> +5.</p>
+    <h3>Controls</h3>
+    <p class="controls"><kbd>W</kbd>/<kbd>↑</kbd> accelerate<br><kbd>S</kbd>/<kbd>↓</kbd> brake / reverse<br><kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> steer<br><kbd>Space</kbd> handbrake drift<br><kbd>P</kbd> pause · mouse clicks menus</p>
+    <div id="side-message">Pick a car and a circuit, then start the race.</div>
+    <button id="resume-race">Pause / Resume (P)</button>
+  </aside>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
